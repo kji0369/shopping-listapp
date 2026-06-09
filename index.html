@@ -174,25 +174,31 @@
         </ul>
     </div>
 
-    <script>
-        const STORAGE_KEY = 'shopping_items';
+    <script type="module">
+        import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+        const SUPABASE_URL = 'https://uytetjkfqggtcqqlwvsw.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV5dGV0amtmcWdndGNxcWx3dnN3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA5OTQ1ODYsImV4cCI6MjA5NjU3MDU4Nn0.69UVXww-ePhf7ZTrebiq7TVXAn2Pe5l2dHNA5sPH9qo';
+        const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
         const itemInput = document.getElementById('itemInput');
         const addBtn = document.getElementById('addBtn');
         const shoppingList = document.getElementById('shoppingList');
 
-        function getItems() {
-            return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-        }
+        async function loadItems() {
+            const { data: items, error } = await supabase
+                .from('shopping_items')
+                .select('*')
+                .order('created_at', { ascending: true });
 
-        function saveItems(items) {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-        }
-
-        function loadItems() {
-            const items = getItems();
             shoppingList.innerHTML = '';
 
-            if (items.length === 0) {
+            if (error) {
+                console.error('불러오기 실패:', error);
+                return;
+            }
+
+            if (!items || items.length === 0) {
                 shoppingList.innerHTML = '<div class="empty-message">아이템을 추가해보세요!</div>';
                 return;
             }
@@ -209,7 +215,7 @@
             const checkbox = document.createElement('input');
             checkbox.type = 'checkbox';
             checkbox.checked = checked;
-            checkbox.addEventListener('change', () => toggleItem(id));
+            checkbox.addEventListener('change', () => toggleItem(id, !checked));
 
             const span = document.createElement('span');
             span.textContent = text;
@@ -225,7 +231,7 @@
             shoppingList.appendChild(li);
         }
 
-        function addItem() {
+        async function addItem() {
             const text = itemInput.value.trim();
 
             if (text === '') {
@@ -233,27 +239,45 @@
                 return;
             }
 
-            const items = getItems();
-            items.push({ id: crypto.randomUUID(), name: text, completed: false });
-            saveItems(items);
+            const { error } = await supabase
+                .from('shopping_items')
+                .insert({ name: text, completed: false });
+
+            if (error) {
+                console.error('추가 실패:', error);
+                return;
+            }
 
             itemInput.value = '';
-            loadItems();
+            await loadItems();
         }
 
-        function toggleItem(id) {
-            const items = getItems();
-            const item = items.find(i => i.id === id);
-            if (item) {
-                item.completed = !item.completed;
-                saveItems(items);
-                loadItems();
+        async function toggleItem(id, newCompleted) {
+            const { error } = await supabase
+                .from('shopping_items')
+                .update({ completed: newCompleted })
+                .eq('id', id);
+
+            if (error) {
+                console.error('수정 실패:', error);
+                return;
             }
+
+            await loadItems();
         }
 
-        function deleteItem(id) {
-            saveItems(getItems().filter(i => i.id !== id));
-            loadItems();
+        async function deleteItem(id) {
+            const { error } = await supabase
+                .from('shopping_items')
+                .delete()
+                .eq('id', id);
+
+            if (error) {
+                console.error('삭제 실패:', error);
+                return;
+            }
+
+            await loadItems();
         }
 
         addBtn.addEventListener('click', addItem);
