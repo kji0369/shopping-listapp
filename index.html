@@ -174,70 +174,34 @@
         </ul>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script>
-        let supabase = null;
+        const STORAGE_KEY = 'shopping_items';
         const itemInput = document.getElementById('itemInput');
         const addBtn = document.getElementById('addBtn');
         const shoppingList = document.getElementById('shoppingList');
 
-        // Supabase 초기화
-        async function initSupabase() {
-            try {
-                const response = await fetch('/api/config');
-                if (!response.ok) {
-                    throw new Error('Failed to fetch Supabase config');
-                }
-                const config = await response.json();
-
-                if (config.success) {
-                    supabase = window.supabase.createClient(
-                        config.supabaseUrl,
-                        config.supabaseAnonKey
-                    );
-                    console.log('Supabase initialized successfully');
-                    loadItems();
-                } else {
-                    throw new Error(config.error || 'Failed to initialize Supabase');
-                }
-            } catch (error) {
-                console.error('Supabase initialization error:', error);
-                alert('Supabase 연결에 실패했습니다. 환경 변수를 확인해주세요.');
-            }
+        function getItems() {
+            return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
         }
 
-        // Supabase에서 데이터 로드
-        async function loadItems() {
-            if (!supabase) {
-                console.error('Supabase not initialized');
+        function saveItems(items) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+        }
+
+        function loadItems() {
+            const items = getItems();
+            shoppingList.innerHTML = '';
+
+            if (items.length === 0) {
+                shoppingList.innerHTML = '<div class="empty-message">아이템을 추가해보세요!</div>';
                 return;
             }
 
-            try {
-                const { data, error } = await supabase
-                    .from('shopping_items')
-                    .select('*')
-                    .order('created_at', { ascending: true });
-
-                if (error) throw error;
-
-                shoppingList.innerHTML = '';
-
-                if (!data || data.length === 0) {
-                    shoppingList.innerHTML = '<div class="empty-message">아이템을 추가해보세요!</div>';
-                    return;
-                }
-
-                data.forEach((item) => {
-                    addItemToDOM(item.name, item.completed, item.id);
-                });
-            } catch (error) {
-                console.error('Error loading items:', error);
-                alert('데이터를 불러오는데 실패했습니다.');
-            }
+            items.forEach((item) => {
+                addItemToDOM(item.name, item.completed, item.id);
+            });
         }
 
-        // DOM에 아이템 추가
         function addItemToDOM(text, checked, id) {
             const li = document.createElement('li');
             li.className = `list-item ${checked ? 'checked' : ''}`;
@@ -245,7 +209,7 @@
             const checkbox = document.createElement('input');
             checkbox.type = 'checkbox';
             checkbox.checked = checked;
-            checkbox.addEventListener('change', () => toggleItem(id, checked));
+            checkbox.addEventListener('change', () => toggleItem(id));
 
             const span = document.createElement('span');
             span.textContent = text;
@@ -261,13 +225,7 @@
             shoppingList.appendChild(li);
         }
 
-        // 아이템 추가
-        async function addItem() {
-            if (!supabase) {
-                alert('Supabase가 초기화되지 않았습니다.');
-                return;
-            }
-
+        function addItem() {
             const text = itemInput.value.trim();
 
             if (text === '') {
@@ -275,65 +233,35 @@
                 return;
             }
 
-            try {
-                const { error } = await supabase
-                    .from('shopping_items')
-                    .insert([{ name: text, completed: false }]);
+            const items = getItems();
+            items.push({ id: crypto.randomUUID(), name: text, completed: false });
+            saveItems(items);
 
-                if (error) throw error;
+            itemInput.value = '';
+            loadItems();
+        }
 
-                itemInput.value = '';
+        function toggleItem(id) {
+            const items = getItems();
+            const item = items.find(i => i.id === id);
+            if (item) {
+                item.completed = !item.completed;
+                saveItems(items);
                 loadItems();
-            } catch (error) {
-                console.error('Error adding item:', error);
-                alert('아이템을 추가하는데 실패했습니다.');
             }
         }
 
-        // 아이템 체크/언체크
-        async function toggleItem(id, currentStatus) {
-            try {
-                const { error } = await supabase
-                    .from('shopping_items')
-                    .update({ completed: !currentStatus, updated_at: new Date().toISOString() })
-                    .eq('id', id);
-
-                if (error) throw error;
-
-                loadItems();
-            } catch (error) {
-                console.error('Error toggling item:', error);
-                alert('상태를 변경하는데 실패했습니다.');
-            }
+        function deleteItem(id) {
+            saveItems(getItems().filter(i => i.id !== id));
+            loadItems();
         }
 
-        // 아이템 삭제
-        async function deleteItem(id) {
-            try {
-                const { error } = await supabase
-                    .from('shopping_items')
-                    .delete()
-                    .eq('id', id);
-
-                if (error) throw error;
-
-                loadItems();
-            } catch (error) {
-                console.error('Error deleting item:', error);
-                alert('아이템을 삭제하는데 실패했습니다.');
-            }
-        }
-
-        // 이벤트 리스너
         addBtn.addEventListener('click', addItem);
         itemInput.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') {
-                addItem();
-            }
+            if (e.key === 'Enter') addItem();
         });
 
-        // 초기 로드
-        initSupabase();
+        loadItems();
     </script>
 </body>
 </html>
